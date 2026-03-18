@@ -6,3 +6,29 @@ available in the app when your plugin is enabled.
 If your plugin does not need CSS, delete this file.
 
 */
+/* 拖影元素的基本样式 */
+.cursor-trail {
+    position: absolute;
+    background-color: var(--text-accent); /* 跟随主题色 */
+    opacity: 0.5;
+    pointer-events: none;
+    z-index: 10;
+    border-radius: 2px;
+    transition: transform 0.1s ease-out;
+}
+
+/* 消失动画 */
+@keyframes cursor-fade-out {
+    0% {
+        opacity: 0.5;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(0.5);
+    }
+}
+
+.cursor-trail-animate {
+    animation: cursor-fade-out 0.3s forwards;
+}

@@ -1,99 +1,65 @@
-import {App, Editor, MarkdownView, Modal, Notice, Plugin} from 'obsidian';
-import {DEFAULT_SETTINGS, MyPluginSettings, SampleSettingTab} from "./settings";
+import { Plugin, Editor, MarkdownView } from 'obsidian';
+import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 
-// Remember to rename these classes and interfaces!
+export default class VimCursorTrail extends Plugin {
+    async onload() {
+        console.log('Loading Vim Cursor Trail');
 
-export default class MyPlugin extends Plugin {
-	settings: MyPluginSettings;
+        // 注册编辑器扩展
+        this.registerEditorExtension(this.createCursorTrailPlugin());
+    }
 
-	async onload() {
-		await this.loadSettings();
+    createCursorTrailPlugin() {
+        const pluginInstance = this;
 
-		// This creates an icon in the left ribbon.
-		this.addRibbonIcon('dice', 'Sample', (evt: MouseEvent) => {
-			// Called when the user clicks the icon.
-			new Notice('This is a notice!');
-		});
+        return ViewPlugin.fromClass(class {
+            lastPos: number | null = null;
 
-		// This adds a status bar item to the bottom of the app. Does not work on mobile apps.
-		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Status bar text');
+            constructor(public view: EditorView) {}
 
-		// This adds a simple command that can be triggered anywhere
-		this.addCommand({
-			id: 'open-modal-simple',
-			name: 'Open modal (simple)',
-			callback: () => {
-				new SampleModal(this.app).open();
-			}
-		});
-		// This adds an editor command that can perform some operation on the current editor instance
-		this.addCommand({
-			id: 'replace-selected',
-			name: 'Replace selected content',
-			editorCallback: (editor: Editor, view: MarkdownView) => {
-				editor.replaceSelection('Sample editor command');
-			}
-		});
-		// This adds a complex command that can check whether the current state of the app allows execution of the command
-		this.addCommand({
-			id: 'open-modal-complex',
-			name: 'Open modal (complex)',
-			checkCallback: (checking: boolean) => {
-				// Conditions to check
-				const markdownView = this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (markdownView) {
-					// If checking is true, we're simply "checking" if the command can be run.
-					// If checking is false, then we want to actually perform the operation.
-					if (!checking) {
-						new SampleModal(this.app).open();
-					}
+            update(update: ViewUpdate) {
+                // 仅当光标位置改变时触发（例如 Vim 移动）
+                if (update.selectionSet || update.docChanged) {
+                    const head = update.state.selection.main.head;
+                    
+                    if (this.lastPos !== null && this.lastPos !== head) {
+                        this.spawnTrail(this.lastPos);
+                    }
+                    this.lastPos = head;
+                }
+            }
 
-					// This command will only show up in Command Palette when the check function returns true
-					return true;
-				}
-				return false;
-			}
-		});
+            spawnTrail(pos: number) {
+                const { view } = this;
+                
+                // 获取旧位置的坐标
+                const coords = view.coordsAtPos(pos);
+                if (!coords) return;
 
-		// This adds a settings tab so the user can configure various aspects of the plugin
-		this.addSettingTab(new SampleSettingTab(this.app, this));
+                // 获取编辑器容器的偏移量
+                const rect = view.dom.getBoundingClientRect();
 
-		// If the plugin hooks up any global DOM events (on parts of the app that doesn't belong to this plugin)
-		// Using this function will automatically remove the event listener when this plugin is disabled.
-		this.registerDomEvent(document, 'click', (evt: MouseEvent) => {
-			new Notice("Click");
-		});
+                // 创建拖影 div
+                const trail = document.createElement('div');
+                trail.className = 'cursor-trail cursor-trail-animate';
 
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		this.registerInterval(window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000));
+                // 设置大小（通常与光标大小一致）
+                // Vim Block 光标大约是 10px 宽，20px 高，这里根据实际调整
+                const isBlock = view.dom.querySelector('.cm-fat-cursor');
+                
+                trail.style.width = isBlock ? '10px' : '2px';
+                trail.style.height = `${coords.bottom - coords.top}px`;
+                trail.style.left = `${coords.left - rect.left}px`;
+                trail.style.top = `${coords.top - rect.top}px`;
 
-	}
+                // 插入到编辑器 DOM 中
+                view.dom.appendChild(trail);
 
-	onunload() {
-	}
-
-	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<MyPluginSettings>);
-	}
-
-	async saveSettings() {
-		await this.saveData(this.settings);
-	}
-}
-
-class SampleModal extends Modal {
-	constructor(app: App) {
-		super(app);
-	}
-
-	onOpen() {
-		let {contentEl} = this;
-		contentEl.setText('Woah!');
-	}
-
-	onClose() {
-		const {contentEl} = this;
-		contentEl.empty();
-	}
+                // 动画结束后移除
+                setTimeout(() => {
+                    trail.remove();
+                }, 300);
+            }
+        });
+    }
 }
